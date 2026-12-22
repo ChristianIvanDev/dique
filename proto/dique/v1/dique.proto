@@ -1,0 +1,42 @@
+syntax = "proto3";
+
+package dique.v1;
+
+import "google/protobuf/duration.proto";
+
+option go_package = "github.com/ChristianIvanDev/dique/proto/dique/v1;diquev1";
+
+// Decide si una petición pasa o se rechaza.
+service Dique {
+  // Pregunta por una petición y, si pasa, la descuenta.
+  rpc Revisar(RevisarRequest) returns (RevisarResponse);
+}
+
+message RevisarRequest {
+  // Nombre de una regla del archivo de reglas.
+  string regla = 1;
+  // A quién se le cuenta: una clave de API, una cuenta, una dirección IP. Hasta 256 bytes.
+  string cliente = 2;
+  // Cuánto pesa la petición. Cero vale lo mismo que uno.
+  uint32 costo = 3;
+}
+
+message RevisarResponse {
+  bool permitido = 1;
+  // Peticiones de costo uno que todavía caben en este momento.
+  uint32 restantes = 2;
+  // Si se rechazó, cuánto falta para que esta misma petición quepa.
+  google.protobuf.Duration reintentar_en = 3;
+  // Quién decidió.
+  Origen origen = 4;
+}
+
+enum Origen {
+  ORIGEN_UNSPECIFIED = 0;
+  // Redis: la cuenta es la misma para todos los servidores.
+  ORIGEN_COMPARTIDO = 1;
+  // Este servidor recordaba que el cliente está rechazado y no preguntó a Redis.
+  ORIGEN_RECORDADO = 2;
+  // Redis no contesta y se aplicó lo que dice la regla para ese caso.
+  ORIGEN_SIN_REDIS = 3;
+}
