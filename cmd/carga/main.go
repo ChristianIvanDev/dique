@@ -19,7 +19,7 @@ import (
 type cuenta struct {
 	tardanzas []time.Duration
 	pasaron   int
-	errores   int
+	errores   map[string]int
 	origen    map[diquev1.Origen]int
 }
 
@@ -45,22 +45,21 @@ func main() {
 	}
 
 	inicio := time.Now()
-	ctx, cancelar := context.WithDeadline(context.Background(), inicio.Add(*dura))
-	defer cancelar()
 	cuentas := make([]cuenta, *hilos)
 	var wg sync.WaitGroup
 	for h := range *hilos {
 		wg.Go(func() {
-			c := cuenta{origen: map[diquev1.Origen]int{}}
+			c := cuenta{origen: map[diquev1.Origen]int{}, errores: map[string]int{}}
 			for i := h; time.Since(inicio) < *dura; i += *hilos {
+				// Al acabarse el tiempo no se corta a nadie: así, todo error es de verdad.
+				ctx, cancelar := context.WithTimeout(context.Background(), 5*time.Second)
 				antes := time.Now()
 				resp, err := d[i%len(d)].Revisar(ctx, &diquev1.RevisarRequest{
 					Regla: *regla, Cliente: fmt.Sprintf("carga-%d-%d", inicio.UnixNano(), i%*clientes),
 				})
+				cancelar()
 				if err != nil {
-					if ctx.Err() == nil {
-						c.errores++
-					}
+					c.errores[err.Error()]++
 					continue
 				}
 				c.tardanzas = append(c.tardanzas, time.Since(antes))
@@ -75,14 +74,21 @@ func main() {
 	wg.Wait()
 	paso := time.Since(inicio)
 
-	total := cuenta{origen: map[diquev1.Origen]int{}}
+	total := cuenta{origen: map[diquev1.Origen]int{}, errores: map[string]int{}}
+	errores := 0
 	for _, c := range cuentas {
 		total.tardanzas = append(total.tardanzas, c.tardanzas...)
 		total.pasaron += c.pasaron
-		total.errores += c.errores
+		for e, n := range c.errores {
+			total.errores[e] += n
+			errores += n
+		}
 		for o, n := range c.origen {
 			total.origen[o] += n
 		}
+	}
+	for e, n := range total.errores {
+		fmt.Printf("  error, %d veces: %s\n", n, e)
 	}
 	n := len(total.tardanzas)
 	if n == 0 {
@@ -92,10 +98,10 @@ func main() {
 	slices.Sort(total.tardanzas)
 	p := func(q float64) time.Duration { return total.tardanzas[int(q*float64(n-1))].Round(time.Microsecond) }
 	fmt.Printf("%d servidores, %d clientes, %d a la vez, %v\n", len(d), *clientes, *hilos, paso.Round(time.Millisecond))
-	fmt.Printf("  %.0f por segundo; p50 %v, p95 %v, p99 %v, máximo %v; errores %d\n", float64(n)/paso.Seconds(), p(.5), p(.95), p(.99), p(1), total.errores)
+	fmt.Printf("  %.0f por segundo; p50 %v, p95 %v, p99 %v, máximo %v; errores %d\n", float64(n)/paso.Seconds(), p(.5), p(.95), p(.99), p(1), errores)
 	fmt.Printf("  pasaron %d de %d; decidió Redis %d, de memoria %d, sin Redis %d\n", total.pasaron, n,
 		total.origen[diquev1.Origen_ORIGEN_COMPARTIDO], total.origen[diquev1.Origen_ORIGEN_RECORDADO], total.origen[diquev1.Origen_ORIGEN_SIN_REDIS])
-	mal := total.errores > 0
+	mal := errores > 0
 	if *limite > 0 {
 		tope := (*rafaga + *limite*paso.Seconds()) * float64(*clientes)
 		fmt.Printf("  tope teórico %.0f: se usó el %.1f %%\n", tope, 100*float64(total.pasaron)/tope)
