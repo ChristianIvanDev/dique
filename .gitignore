@@ -1,0 +1,12 @@
+/bin/
+.env*
+!.env.example
+node_modules
+dist
+demo/public/dique.wasm
+demo/public/wasm_exec.js
+*.tsbuildinfo
+*.log
+*.prof
+*.test
+.DS_Store

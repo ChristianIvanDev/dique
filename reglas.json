@@ -1,0 +1,7 @@
+{
+  "reglas": [
+    { "nombre": "api", "limite": 100, "periodo": "1s", "rafaga": 200 },
+    { "nombre": "inicio-de-sesion", "limite": 5, "periodo": "1m", "si_falla": "negar" },
+    { "nombre": "busqueda", "limite": 600, "periodo": "1m", "rafaga": 30, "si_falla": "permitir" }
+  ]
+}
