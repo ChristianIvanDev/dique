@@ -68,7 +68,18 @@ DIQUE_REDIS=127.0.0.1:6379 go test ./...       # con uno de verdad
 - Redis se tira y se levanta con tráfico en marcha.
 - Trece daños hechos a propósito en el código: las pruebas detectan los trece.
 
-En GitHub las pruebas corren contra Redis 7.2 y con el detector de choques entre hilos. Al final, `cmd/carga` mide tres servidores: el resultado queda en el resumen de [cada ejecución](https://github.com/ChristianIvanDev/dique/actions).
+En GitHub las pruebas corren contra Redis 7.2 y con el detector de choques entre hilos.
+
+## Medición
+
+Tres servidores, 64 peticiones a la vez durante 10 segundos, el 22 de diciembre de 2026:
+
+| Caso | Por segundo | p50 | p99 | Resultado |
+|---|---|---|---|---|
+| Un cliente que insiste | 52,502 | 1.0 ms | 3.8 ms | Pasaron 1,199 de 1,200 posibles; el 92 % se contestó sin preguntar a Redis |
+| 5,000 clientes dentro de su límite | 22,512 | 2.7 ms | 6.7 ms | Pasaron todas; cada una se consultó en Redis |
+
+Los servidores, Redis y el medidor compartían una máquina de GitHub con 4 procesadores, así que compiten entre sí y no hay red de por medio. Cambia de una corrida a otra. Se repite en [cada ejecución](https://github.com/ChristianIvanDev/dique/actions) y puedes hacerla con `go run ./cmd/carga`.
 
 ## Lo que no hace
 
